@@ -238,6 +238,12 @@ export default function DraftsQueue() {
                       className="drafts__photo-btn"
                       onClick={() => downloadImage(d.videoPreviewUrl, `${filename.replace(/\.jpg$/, '')}.mp4`)}
                     >⬇ Download video</button>
+                    {d.coverPreviewUrl && (
+                      <button
+                        className="drafts__photo-btn"
+                        onClick={() => downloadImage(d.coverPreviewUrl, `${filename.replace(/\.jpg$/, '')}-cover.jpg`)}
+                      >⬇ Cover image</button>
+                    )}
                     <button
                       className="drafts__photo-btn"
                       disabled={busy === d.draftId || d.videoStatus === 'rendering'}
