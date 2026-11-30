@@ -61,12 +61,25 @@ function Rise({ children, delay = 0, distance = 54, punch = false }) {
   );
 }
 
-/** Numbers count up rather than appear — the cheapest way to hold an eye. */
+/**
+ * Count a number up rather than cutting to it — but only when there is
+ * something to count.
+ *
+ * Animating an ordinal rendered "0st" for most of the scene on a 1st-place
+ * hook, and counting 0→2 is imperceptible anyway. Small values and ordinals
+ * now appear directly; the entrance spring already gives them energy.
+ */
+const COUNT_UP_MIN = 10;
+
 function CountUp({ value, frames = 22 }) {
   const frame = useCurrentFrame();
-  const n = parseInt(String(value).replace(/\D/g, ''), 10);
-  if (Number.isNaN(n)) return <>{value}</>;
-  const suffix = String(value).replace(/^\d+/, '');
+  const raw = String(value);
+  const n = parseInt(raw.replace(/\D/g, ''), 10);
+  const suffix = raw.replace(/^\d+/, '');
+  const isOrdinal = /^(st|nd|rd|th)$/i.test(suffix.trim());
+
+  if (Number.isNaN(n) || isOrdinal || n < COUNT_UP_MIN) return <>{raw}</>;
+
   const shown = Math.round(interpolate(frame, [0, frames], [0, n], {
     extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
   }));
