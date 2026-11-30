@@ -61,6 +61,13 @@ export default function DraftsQueue() {
 
   useEffect(() => { load(); }, [load]);
 
+  // A render takes one to two minutes; re-list until none are in flight.
+  useEffect(() => {
+    if (!drafts.some((d) => d.videoStatus === 'rendering')) return undefined;
+    const id = setInterval(load, 15000);
+    return () => clearInterval(id);
+  }, [drafts, load]);
+
   const copyOf = (d) => edits[d.draftId] || { instagram: d.instagram, x: d.x };
   const setCopy = (id, field, value) =>
     setEdits((e) => ({ ...e, [id]: { ...(e[id] || {}), [field]: value } }));
@@ -88,6 +95,21 @@ export default function DraftsQueue() {
   };
 
   const post = (body) => fetch(`${BASE}/drafts`, { method: 'POST', headers: authHeaders(), body: JSON.stringify(body) });
+
+  // Rendering happens on a background invocation, so the only way to see the
+  // result is to re-read the draft. Poll while anything is still rendering.
+  const retryVideo = async (d) => {
+    setBusy(d.draftId);
+    setFlash((f) => ({ ...f, [d.draftId]: '' }));
+    try {
+      const res = await post({ action: 'retryVideo', draftId: d.draftId });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Retry failed');
+      setDrafts((list) => list.map((x) =>
+        x.draftId === d.draftId ? { ...x, videoStatus: 'rendering', videoError: null } : x));
+    } catch (e) { setFlash((f) => ({ ...f, [d.draftId]: e.message })); }
+    finally { setBusy(''); }
+  };
 
   const copyText = (id, field, text) => {
     navigator.clipboard.writeText(text).then(() => {
@@ -212,8 +234,21 @@ export default function DraftsQueue() {
                   >⬇ Download video</button>
                 </div>
               )}
-              {d.videoError && (
-                <p className="drafts__flash">Video failed: {d.videoError}</p>
+              {!d.videoPreviewUrl && (
+                <div className="drafts__video drafts__video--empty">
+                  {d.videoStatus === 'rendering'
+                    ? <p className="drafts__video-meta">Rendering video… this takes a minute or two.</p>
+                    : d.videoError
+                      ? <p className="drafts__flash">Video failed: {d.videoError}</p>
+                      : <p className="drafts__video-meta">No video for this draft.</p>}
+                  <button
+                    className="drafts__photo-btn"
+                    disabled={busy === d.draftId || d.videoStatus === 'rendering'}
+                    onClick={() => retryVideo(d)}
+                  >
+                    {d.videoStatus === 'rendering' ? 'Rendering…' : '↻ Retry video'}
+                  </button>
+                </div>
               )}
 
               <div className="drafts__copy">
