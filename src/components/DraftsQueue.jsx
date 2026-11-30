@@ -227,11 +227,25 @@ export default function DraftsQueue() {
                   <div className="drafts__video-meta">
                     <span>Reel / Short · {Math.round((d.videoDurationMs || 0) / 1000)}s</span>
                     {d.videoVoice && <span>· {d.videoVoice}</span>}
+                    {d.videoRenderedAt && (
+                      <span>· rendered {new Date(d.videoRenderedAt).toLocaleString('en-GB', {
+                        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+                      })}</span>
+                    )}
                   </div>
-                  <button
-                    className="drafts__photo-btn"
-                    onClick={() => downloadImage(d.videoPreviewUrl, `${filename.replace(/\.jpg$/, '')}.mp4`)}
-                  >⬇ Download video</button>
+                  <div className="drafts__img-actions">
+                    <button
+                      className="drafts__photo-btn"
+                      onClick={() => downloadImage(d.videoPreviewUrl, `${filename.replace(/\.jpg$/, '')}.mp4`)}
+                    >⬇ Download video</button>
+                    <button
+                      className="drafts__photo-btn"
+                      disabled={busy === d.draftId || d.videoStatus === 'rendering'}
+                      onClick={() => retryVideo(d)}
+                    >
+                      {d.videoStatus === 'rendering' ? 'Re-rendering…' : '↻ Re-generate'}
+                    </button>
+                  </div>
                 </div>
               )}
               {!d.videoPreviewUrl && (
