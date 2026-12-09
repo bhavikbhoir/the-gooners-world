@@ -354,7 +354,8 @@ export default function MatchReview({
   match, hook, goals = [], verdict, table,
 }) {
   const { fps, durationInFrames } = useVideoConfig();
-  const order = VARIANTS[variant] || VARIANTS.hookFirst;
+  // A cup tie or knockout round has no table, so there is no scene to show.
+  const order = (VARIANTS[variant] || VARIANTS.hookFirst).filter((k) => k !== 'table' || table);
 
   // Each scene lasts exactly as long as its own narration line. Weights are
   // only a fallback for silent preview renders — with audio, nothing is guessed.
