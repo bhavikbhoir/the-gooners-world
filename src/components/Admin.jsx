@@ -10,6 +10,26 @@ const GW_KEY = import.meta.env.VITE_API_GW_KEY;
 
 function getToken() { return sessionStorage.getItem('tgw_admin_token'); }
 
+/**
+ * Tokens are `<issuedAtSeconds>.<hmac>` and the API rejects them after 8 hours.
+ * The gate used to check only that a token existed, so an expired one left the
+ * panel open while every request 401'd, with no way back to the login form.
+ */
+const TOKEN_TTL_SECONDS = 8 * 3600;
+
+function hasValidToken() {
+  const token = getToken();
+  if (!token) return false;
+  const issued = parseInt(token.split('.')[0], 10);
+  if (!Number.isFinite(issued)) return false;
+  return Math.floor(Date.now() / 1000) - issued < TOKEN_TTL_SECONDS;
+}
+
+function clearAdminSession() {
+  sessionStorage.removeItem('tgw_admin_token');
+  sessionStorage.removeItem('tgw_admin');
+}
+
 function adminFetch(path, body) {
   const headers = { 'Content-Type': 'application/json' };
   if (!isDev && GW_KEY) headers['x-api-key'] = GW_KEY;
@@ -39,7 +59,7 @@ function getRecentForm(matches, selected) {
 
 export default function Admin() {
   const [view, setView] = useState('compose');
-  const [authed, setAuthed] = useState(() => sessionStorage.getItem('tgw_admin') === '1' && !!getToken());
+  const [authed, setAuthed] = useState(() => sessionStorage.getItem('tgw_admin') === '1' && hasValidToken());
   const [pwInput, setPwInput] = useState('');
   const [pwError, setPwError] = useState(false);
 
@@ -91,6 +111,18 @@ export default function Admin() {
       .then(setMatchDetail)
       .catch(() => setMatchDetail({ goals: [], referee: null, venue: null }));
   }, [selected?.id]);
+
+  const handleSignOut = useCallback(() => {
+    clearAdminSession();
+    setAuthed(false);
+  }, []);
+
+  // Catch an expiry while the tab is open, rather than at the next reload.
+  useEffect(() => {
+    if (!authed) return undefined;
+    const id = setInterval(() => { if (!hasValidToken()) handleSignOut(); }, 60000);
+    return () => clearInterval(id);
+  }, [authed, handleSignOut]);
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -266,7 +298,7 @@ export default function Admin() {
         </div>
       </div>
 
-      {view === 'drafts' ? <DraftsQueue /> : view === 'quick' ? <QuickDraft onCreated={() => {}} /> : (
+      {view === 'drafts' ? <DraftsQueue onUnauthorized={handleSignOut} /> : view === 'quick' ? <QuickDraft onCreated={() => {}} /> : (
       <div className="admin__body">
         {/* Left: controls */}
         <div className="admin__left">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 
 const isDev = import.meta.env.DEV;
 const BASE = isDev ? '/api/admin' : import.meta.env.VITE_API_BASE + '/admin';
@@ -36,7 +36,7 @@ async function downloadImage(url, filename) {
   }
 }
 
-export default function DraftsQueue() {
+export default function DraftsQueue({ onUnauthorized }) {
   const [drafts, setDrafts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -52,19 +52,27 @@ export default function DraftsQueue() {
     setLoading(true); setError('');
     try {
       const res = await fetch(`${BASE}/drafts`, { headers: authHeaders() });
+      // An expired admin token 401s every call. Without this the queue just
+      // showed "Failed to load (401)" with no route back to the login form.
+      if (res.status === 401) { onUnauthorized?.(); return; }
       if (!res.ok) throw new Error(`Failed to load (${res.status})`);
       const { drafts } = await res.json();
       setDrafts(drafts || []);
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
-  }, []);
+  }, [onUnauthorized]);
 
   useEffect(() => { load(); }, [load]);
 
   // A render takes one to two minutes; re-list until none are in flight.
+  // Bounded on purpose: a draft whose background job died used to sit at
+  // 'rendering' forever and the queue polled it for as long as the tab was open.
+  const POLL_LIMIT = 40; // ~10 minutes at 15s
+  const polls = useRef(0);
   useEffect(() => {
-    if (!drafts.some((d) => d.videoStatus === 'rendering')) return undefined;
-    const id = setInterval(load, 15000);
+    if (!drafts.some((d) => d.videoStatus === 'rendering')) { polls.current = 0; return undefined; }
+    if (polls.current >= POLL_LIMIT) return undefined;
+    const id = setInterval(() => { polls.current += 1; load(); }, 15000);
     return () => clearInterval(id);
   }, [drafts, load]);
 
@@ -96,7 +104,13 @@ export default function DraftsQueue() {
     finally { setRegenBusy(''); }
   };
 
-  const post = (body) => fetch(`${BASE}/drafts`, { method: 'POST', headers: authHeaders(), body: JSON.stringify(body) });
+  const post = async (body) => {
+    const res = await fetch(`${BASE}/drafts`, {
+      method: 'POST', headers: authHeaders(), body: JSON.stringify(body),
+    });
+    if (res.status === 401) onUnauthorized?.();
+    return res;
+  };
 
   // Rendering happens on a background invocation, so the only way to see the
   // result is to re-read the draft. Poll while anything is still rendering.
